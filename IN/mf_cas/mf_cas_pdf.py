@@ -131,6 +131,33 @@ class Importer(beangulp.Importer):
                                             data.Posting(self.account_fees, value, None, None, None, None ),
                                         ]
                                         )
+            elif transactionType in ("DIVIDEND_PAYOUT"):
+                
+                txn = data.Transaction(meta,
+                                        date,
+                                        flags.FLAG_OKAY,
+                                        None,
+                                        narration,
+                                        data.EMPTY_SET,
+                                        data.EMPTY_SET,
+                                        [
+                                            data.Posting("Income:Dividend", value, None, None, None, None ),
+                                        ]
+                                        )
+            elif transactionType in ("TDS_TAX"):
+                
+                txn = data.Transaction(meta,
+                                        date,
+                                        flags.FLAG_OKAY,
+                                        None,
+                                        narration,
+                                        data.EMPTY_SET,
+                                        data.EMPTY_SET,
+                                        [
+                                            data.Posting("Expense:TDS", value, None, None, None, None ),
+                                        ]
+                                        )
+
             else:
                 logging.error(f"{transactionType} is unknown. Ignoring line")
                 continue

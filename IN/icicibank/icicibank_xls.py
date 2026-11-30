@@ -6,10 +6,9 @@ __copyright__ = "Copyright (C) 2025 Ashok Kumar Jagadeeswaran"
 __license__ = "GNU AGPLv3"
 
 
-from beancount.core import data
-from beancount.core import amount
+from beancount.core import data, amount, flags
 from beancount.core.amount import D
-from beancount.ingest import importer
+import beangulp
 
 from dateutil.parser import parse
 
@@ -17,26 +16,26 @@ import re
 import csv
 import datetime
 
-class Importer(importer.ImporterProtocol):
+class Importer(beangulp.Importer):
 
     def __init__(self, currency, account):
         self.currency = currency
-        self.account = account
+        self.account_root = account
 
-    def identify(self, file):
-        if re.search("icici.*xls$", file.name):
+    def identify(self, filepath):
+        if re.search("icici.*xls$", filepath):
             return True 
         return False
 
-    def file_name(self, file):
-        return 'icicibank.{}.xls'.format(self.file_date(file))
+    def filename(self, filepath):
+        return 'icicibank.{}.xls'.format(self.file_date(filepath))
 
-    def file_account(self, _):
-        return self.account
+    def account(self, _):
+        return self.account_root
 
-    def file_date(self, file):
+    def date(self, filepath):
         
-        transactions = self.fetch_transactions(file)
+        transactions = self.fetch_transactions(filepath)
         
         reader = csv.DictReader(transactions)
         
@@ -45,13 +44,13 @@ class Importer(importer.ImporterProtocol):
         
         return parse(date, dayfirst=True).date()
     
-    def fetch_transactions(self, file):
+    def fetch_transactions(self, filepath):
         import xlrd
         import re
 
         transactions = []
 
-        workbook = xlrd.open_workbook(file.name)
+        workbook = xlrd.open_workbook(filepath)
         sheet = workbook.sheet_by_index(0)
         last_col = sheet.ncols - 1
 
@@ -65,29 +64,29 @@ class Importer(importer.ImporterProtocol):
         
         return transactions
 
-    def extract(self, file):
+    def extract(self, filepath, existing):
         entries = []
         index = 0
-        transactions = self.fetch_transactions(file)
+        transactions = self.fetch_transactions(filepath)
         
         for index, row in enumerate(csv.DictReader(transactions)):
-            meta = data.new_metadata(file.name, index)
+            meta = data.new_metadata(filepath, index)
             date = parse(row['Transaction Date'], dayfirst=True).date()
             narration=f"({row['Transaction Remarks'].strip()})"
-            debit_amt = D(row['Withdrawal Amount'])
-            credit_amt = D(row['Deposit Amount'])
+            debit_amt = D(row['Withdrawal Amount(INR)'])
+            credit_amt = D(row['Deposit Amount(INR)'])
             amt = credit_amt - debit_amt
 
             txn = data.Transaction(
                 meta,
                 date,
-                self.FLAG, #flag
+                flags.FLAG_OKAY, #flag
                 None, #payee
                 narration,
                 data.EMPTY_SET, # tags
                 data.EMPTY_SET, # links
                 [
-                    data.Posting(self.account, 
+                    data.Posting(self.account_root, 
                                     amount.Amount(D(amt), self.currency),
                                     None, None, None, None)
                 ]
@@ -96,11 +95,11 @@ class Importer(importer.ImporterProtocol):
             entries.append(txn)
 
         if index:
-            balance = row['Balance']
+            balance = row['Balance(INR)']
             entries.append(
                 data.Balance(meta, 
                             date + datetime.timedelta(days=1),
-                            self.account,
+                            self.account_root,
                             amount.Amount(D(balance), self.currency),
                             None, None))
 
